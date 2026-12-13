@@ -1,0 +1,90 @@
+# Roadmap
+
+Plano vivo do preditor-futebol. Usuário e Claude atualizam conforme o trabalho avança.
+
+## Como usar
+
+- Cada item aponta para a sua issue (#N). A issue tem contexto, repositório a plugar e "pronto quando".
+- Terminou um item: marque `[x]`, coloque a data e escreva uma linha no Diário.
+- Fez de outro jeito que o planejado: escreva "Diferente do plano: ..." no Diário e na issue.
+- Ideia nova: abra uma issue e adicione a linha na fase certa deste arquivo.
+- Fecha a issue com os commits que a resolveram (`Refs #N` nos commits).
+- Itens marcados *(experimental)* podem não funcionar. Isso é aceito.
+- Filosofia: preguiçoso de propósito. Reusar repositórios existentes e escrever só a cola.
+
+## Fases
+
+
+### Fase 0 – Prova de conceito
+
+- [x] Captura de tela e fontes de vídeo (#1) - 2026-12-13
+- [x] Detecção YOLO11n + rastreamento ByteTrack com IDs (#2) - 2026-12-13
+- [x] Medir desempenho em CPU e documentar (#3) - 2026-12-13
+
+### Fase 1 – Vídeo ao vivo de verdade
+
+- [ ] Benchmark em GPU AMD RX 7600 (sem CUDA) (#4)
+- [ ] Entrada por stream / OBS câmera virtual e teste com jogo real (#5)
+- [ ] Separar times por cor (#6)
+- [ ] Filtro de replay e close-up (#7)
+- [ ] Homografia campo → vista tática (#8)
+- [ ] Reduzir troca de IDs (#9)
+
+### Fase 2 – Dados ao vivo
+
+- [ ] Escolher API de eventos ao vivo (#10)
+- [ ] Cliente da API e sincronização do relógio da partida (#11)
+- [ ] Dados abertos históricos (#12)
+
+### Fase 3 – Previsão pré-jogo
+
+- [ ] Baseline Dixon-Coles (#13)
+- [ ] Odds implícitas de referência (#14)
+- [ ] Calibração e comparação: Brier e log loss vs odds (#15)
+
+### Fase 4 – Previsão ao vivo
+
+- [ ] Modelo de estado do jogo atualizado por evento (#16)
+- [ ] Chance de V/E/D e gols esperados ao vivo (#17)
+- [ ] Backtest ao vivo e calibração (#18)
+
+### Fase 5 – Jogadores
+
+- [ ] Chance de marcar por jogador (share de xG) (#19) *(experimental)*
+- [ ] Forma recente do jogador (#20) *(experimental)*
+- [ ] Química: rede de passes (#21) *(experimental)*
+
+### Fase 6 – Posição ideal e time ideal
+
+- [ ] Pitch control (#22) *(experimental)*
+- [ ] Posição ideal e time ideal por otimização (#23) *(experimental)*
+
+### Fase 7 – Painel ao vivo
+
+- [ ] Painel ao vivo: vídeo com caixas + probabilidades (#24)
+- [ ] Registro de sessão e replay do painel (#25)
+
+### Fase 8 – Mercado (só leitura)
+
+- [ ] Cliente só leitura da Gamma API do Polymarket (#26)
+- [ ] Comparar modelo vs mercado (#27)
+- [ ] Paper trading de 2 a 3 meses (#28)
+- [ ] Decisão sobre dinheiro real (só do usuário) (#29)
+
+## Diário
+
+Mais recente primeiro.
+
+### 2026-12-13
+- Fase 0 concluída: captura de tela + YOLO11n + ByteTrack, ~22 FPS em CPU no vídeo de amostra (commits 38c00e0, 3863080, 9071b44).
+- GPU AMD sem CUDA: tudo rodou na CPU. Benchmark em GPU virou a primeira tarefa da Fase 1 (#4).
+- Diferente do plano: `sv.ByteTrack` não existe na supervision 0.33. Usado `trackers.ByteTrackTracker`.
+- Limiares do ByteTrack e `conf=0.15` baixados: com os padrões só 6 IDs apareciam em plano aberto.
+- Roadmap criado, com 29 issues em 9 milestones.
+
+## Decisões
+
+- **Previsão vem de dados abertos + API de eventos ao vivo.** O vídeo adiciona caixas e camada tática; não é a fonte da previsão.
+- **Polymarket é só leitura.** O Brasil bloqueou o Polymarket em abr/2026. Sem robô de ordens. Parecer jurídico antes de qualquer dinheiro real. Quem decide e aposta, se apostar, é o usuário, manualmente.
+- **Repositório público.** Nunca commitar amostras, saídas, pesos nem chaves de API.
+- **Commits atômicos e reversíveis.** Uma unidade lógica por commit, Conventional Commits, `Refs #N`.
