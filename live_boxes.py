@@ -1,5 +1,6 @@
 """Prova de conceito: caixas + IDs de rastreamento de jogadores em transmissao de futebol."""
 import argparse
+import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -23,6 +24,8 @@ class Stats:
     frames: int = 0
     loop_time: float = 0.0
     ids: set[int] = field(default_factory=set)
+    dropped: int = 0
+    latency: float = 0.0
 
 
 def parse_region(text: str) -> dict[str, int]:
@@ -49,7 +52,86 @@ def file_frames(source: str) -> Iterator[np.ndarray]:
         cap.release()
 
 
+YT_FORMAT = "bv*[height<=720][vcodec^=avc1]/b[height<=720]/best"  # so video, h264 (cv2 decodifica)
+LIVE_PREFIXES = ("rtsp://", "rtmp://")
+
+
+def resolve_yt(url: str) -> tuple[str, bool]:
+    """Resolve a pagina (YouTube/Twitch/...) para (URL direta do stream, e_ao_vivo), com yt-dlp."""
+    from yt_dlp import YoutubeDL  # import tardio: so quem usa yt: precisa do pacote
+
+    with YoutubeDL({"format": YT_FORMAT, "quiet": True, "noplaylist": True}) as ydl:
+        info = ydl.extract_info(url, download=False)
+    return info["url"], bool(info.get("is_live"))
+
+
+def resolve_source(source: str, force_live: bool) -> tuple[str | int, bool]:
+    """Devolve (alvo do cv2, ler_em_thread). Video gravado (yt: de VOD, arquivo) nao descarta quadros."""
+    if source.startswith("cam:"):
+        return int(source[4:]), True
+    if source.startswith("yt:"):
+        url, live = resolve_yt(source[3:])
+        return url, live or force_live
+    live = force_live or source.startswith(LIVE_PREFIXES) or ".m3u8" in source
+    return source, live
+
+
+def open_capture(target: str | int) -> cv2.VideoCapture:
+    return cv2.VideoCapture(target, cv2.CAP_DSHOW) if isinstance(target, int) else cv2.VideoCapture(target)
+
+
+class LatestFrameReader:
+    """Le a fonte numa thread e guarda so o quadro mais recente (descarta os velhos)."""
+
+    def __init__(self, cap: cv2.VideoCapture) -> None:
+        self.cap = cap
+        self.cond = threading.Condition()
+        self.frame: np.ndarray | None = None
+        self.stamp = 0.0
+        self.seq = 0
+        self.dropped = 0
+        self.ended = False
+        self.latency = 0.0
+        self.stop = False
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread.start()
+
+    def _loop(self) -> None:
+        while not self.stop:
+            ok, frame = self.cap.read()
+            with self.cond:
+                if not ok:
+                    self.ended = True
+                    self.cond.notify_all()
+                    return
+                if self.frame is not None:
+                    self.dropped += 1
+                self.frame, self.stamp, self.seq = frame, time.perf_counter(), self.seq + 1
+                self.cond.notify_all()
+
+    def get(self) -> tuple[np.ndarray, float] | None:
+        """Bloqueia ate haver quadro novo. Devolve (quadro, idade em s) ou None no fim."""
+        with self.cond:
+            while self.frame is None and not self.ended:
+                self.cond.wait(0.5)
+            if self.frame is None:
+                return None
+            frame, stamp, self.frame = self.frame, self.stamp, None
+            return frame, time.perf_counter() - stamp
+
+    def __iter__(self) -> Iterator[np.ndarray]:
+        try:
+            while (item := self.get()) is not None:
+                self.latency = item[1]
+                yield item[0]
+        finally:
+            self.stop = True
+            self.thread.join(timeout=2)
+            self.cap.release()
+
+
 CONF = 0.15
+LOG_EVERY_S = 5.0
 
 
 def make_detector(args: argparse.Namespace) -> Callable[[np.ndarray], sv.Detections]:
@@ -90,9 +172,19 @@ def open_writer(path: str, frame: np.ndarray, fps: float) -> cv2.VideoWriter:
 def run(args: argparse.Namespace) -> Stats:
     detect = make_detector(args)
     tracker = ByteTrackTracker(track_activation_threshold=0.25, high_conf_det_threshold=0.3)
-    frames = screen_frames(args.region) if args.source == "screen" else file_frames(args.source)
+    reader = None
+    if args.source == "screen":
+        frames = screen_frames(args.region)
+    else:
+        target, threaded = resolve_source(args.source, args.live)
+        if threaded:
+            reader = LatestFrameReader(open_capture(target))
+            frames = iter(reader)
+        else:
+            frames = file_frames(str(target))
     stats, writer, det, fps = Stats(), None, sv.Detections.empty(), 0.0
-    start = time.perf_counter()
+    start = last_log = time.perf_counter()
+    log_frames = 0
     for frame in frames:
         t0 = time.perf_counter()
         if stats.frames % args.every == 0:
@@ -111,9 +203,16 @@ def run(args: argparse.Namespace) -> Stats:
                 break
         stats.frames += 1
         fps = 1.0 / max(time.perf_counter() - t0, 1e-6)
+        if reader and time.perf_counter() - last_log >= LOG_EVERY_S:
+            now = time.perf_counter()
+            wall_fps = (stats.frames - log_frames) / (now - last_log)
+            last_log, log_frames = now, stats.frames
+            print(f"fps={wall_fps:.1f} latency_ms={reader.latency * 1000:.0f} dropped={reader.dropped}", flush=True)
         if args.max_frames and stats.frames >= args.max_frames:
             break
     stats.loop_time = time.perf_counter() - start
+    if reader:
+        stats.dropped, stats.latency = reader.dropped, reader.latency
     if writer:
         writer.release()
     cv2.destroyAllWindows()
@@ -124,11 +223,14 @@ def report(stats: Stats) -> None:
     det_fps = stats.detect_calls / stats.detect_time if stats.detect_time else 0.0
     loop_fps = stats.frames / stats.loop_time if stats.loop_time else 0.0
     print(f"frames={stats.frames} detect_fps={det_fps:.2f} loop_fps={loop_fps:.2f} tracked_ids={len(stats.ids)}")
+    if stats.dropped or stats.latency:
+        print(f"dropped_frames={stats.dropped} last_latency_ms={stats.latency * 1000:.0f}")
 
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--source", required=True, help="'screen', arquivo ou URL")
+    p.add_argument("--source", required=True, help="'screen', arquivo, URL (http/rtsp/HLS), 'cam:N' (OBS Virtual Camera) ou 'yt:<url>' (YouTube/Twitch via yt-dlp)")
+    p.add_argument("--live", action="store_true", help="forca leitura em thread que descarta quadros velhos (automatico em cam:, yt: ao vivo, rtsp, m3u8)")
     p.add_argument("--region", help="x,y,w,h (so com --source screen)")
     p.add_argument("--model", default="yolo11n.pt")
     p.add_argument("--backend", choices=["torch", "onnx-dml"], default="torch", help="onnx-dml = GPU via DirectML")
