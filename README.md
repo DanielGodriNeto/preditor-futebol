@@ -16,10 +16,11 @@ Roadmap vivo (fases, issues e diário): [ROADMAP.md](ROADMAP.md)
 
   | Backend | `--every` | detecção FPS | loop FPS | IDs |
   |---|---|---|---|---|
-  | torch CPU | 2 | 20,9 | 23,1 | 49 |
-  | onnx-dml (RX 7600) | 2 | 84,9 | 45,7 | 57 |
-  | onnx-dml (RX 7600) | 1 | 87,1 | 37,3 | 57 |
+  | torch CPU | 2 | 13,1 | 16,4 | 49 |
+  | onnx-dml (RX 7600) | 2 | 70,6 | 36,6 | 46 |
+  | onnx-dml (RX 7600) | 1 | 73,6 | 29,2 | 47 |
 
+  Medido em 2026-12-13 com `--out` (gravar o mp4 custa ~15 ms por quadro em 1080p). O FPS varia com a carga da máquina; os IDs variam pouco entre backends (o NMS do ONNX foi alinhado ao do torch em #32).
   Com DirectML o gargalo passa a ser anotação, gravação e rastreador (loop FPS), não a detecção.
 - Limitações: jogadores pequenos em plano aberto são perdidos às vezes; IDs trocam em oclusão; não separa jogador de staff.
 
