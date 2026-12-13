@@ -1,0 +1,7 @@
+mss==10.2.0
+numpy==2.5.4
+opencv-python==5.1.0.95
+supervision==0.33.3
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
+ultralytics==8.4.236
