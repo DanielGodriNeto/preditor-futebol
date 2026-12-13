@@ -1,7 +1,7 @@
 """Prova de conceito: caixas + IDs de rastreamento de jogadores em transmissao de futebol."""
 import argparse
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 import cv2
@@ -10,6 +10,8 @@ import numpy as np
 import supervision as sv
 from trackers import ByteTrackTracker
 from ultralytics import YOLO
+
+from onnx_dml import OnnxDmlDetector, export_onnx
 
 CLASSES = [0, 32]  # person, sports ball
 
@@ -47,9 +49,21 @@ def file_frames(source: str) -> Iterator[np.ndarray]:
         cap.release()
 
 
-def detect(model: YOLO, frame: np.ndarray, imgsz: int) -> sv.Detections:
-    result = model.predict(frame, imgsz=imgsz, classes=CLASSES, conf=0.15, verbose=False)[0]
-    return sv.Detections.from_ultralytics(result)
+CONF = 0.15
+
+
+def make_detector(args: argparse.Namespace) -> Callable[[np.ndarray], sv.Detections]:
+    if args.backend == "onnx-dml":
+        onnx = OnnxDmlDetector(export_onnx(args.model, args.imgsz), args.imgsz, CLASSES, CONF)
+        print(f"providers={onnx.providers}")
+        return onnx
+    model = YOLO(args.model)
+
+    def torch_detect(frame: np.ndarray) -> sv.Detections:
+        result = model.predict(frame, imgsz=args.imgsz, classes=CLASSES, conf=CONF, verbose=False)[0]
+        return sv.Detections.from_ultralytics(result)
+
+    return torch_detect
 
 
 def keep_tracked(det: sv.Detections) -> sv.Detections:
@@ -74,7 +88,7 @@ def open_writer(path: str, frame: np.ndarray, fps: float) -> cv2.VideoWriter:
 
 
 def run(args: argparse.Namespace) -> Stats:
-    model = YOLO(args.model)
+    detect = make_detector(args)
     tracker = ByteTrackTracker(track_activation_threshold=0.25, high_conf_det_threshold=0.3)
     frames = screen_frames(args.region) if args.source == "screen" else file_frames(args.source)
     stats, writer, det, fps = Stats(), None, sv.Detections.empty(), 0.0
@@ -83,7 +97,7 @@ def run(args: argparse.Namespace) -> Stats:
         t0 = time.perf_counter()
         if stats.frames % args.every == 0:
             t1 = time.perf_counter()
-            det = keep_tracked(tracker.update(detect(model, frame, args.imgsz)))
+            det = keep_tracked(tracker.update(detect(frame)))
             stats.detect_time += time.perf_counter() - t1
             stats.detect_calls += 1
         stats.ids.update(ids_of(det))
@@ -117,6 +131,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--source", required=True, help="'screen', arquivo ou URL")
     p.add_argument("--region", help="x,y,w,h (so com --source screen)")
     p.add_argument("--model", default="yolo11n.pt")
+    p.add_argument("--backend", choices=["torch", "onnx-dml"], default="torch", help="onnx-dml = GPU via DirectML")
     p.add_argument("--imgsz", type=int, default=640)
     p.add_argument("--every", type=int, default=2, help="detectar a cada N quadros")
     p.add_argument("--show", action="store_true", help="abre janela cv2")
