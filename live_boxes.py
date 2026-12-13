@@ -3,6 +3,7 @@ import argparse
 import threading
 import time
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import cv2
@@ -26,6 +27,16 @@ class Stats:
     ids: set[int] = field(default_factory=set)
     dropped: int = 0
     latency: float = 0.0
+    stages: dict[str, float] = field(default_factory=dict)
+
+
+@contextmanager
+def timed(stats: Stats, stage: str) -> Iterator[None]:
+    t = time.perf_counter()
+    try:
+        yield
+    finally:
+        stats.stages[stage] = stats.stages.get(stage, 0.0) + time.perf_counter() - t
 
 
 def parse_region(text: str) -> dict[str, int]:
@@ -76,15 +87,26 @@ def resolve_source(source: str, force_live: bool) -> tuple[str | int, bool]:
     return source, live
 
 
+def is_hls(source: str) -> bool:
+    return source.startswith("yt:") or ".m3u8" in source
+
+
 def open_capture(target: str | int) -> cv2.VideoCapture:
     return cv2.VideoCapture(target, cv2.CAP_DSHOW) if isinstance(target, int) else cv2.VideoCapture(target)
 
 
 class LatestFrameReader:
-    """Le a fonte numa thread e guarda so o quadro mais recente (descarta os velhos)."""
+    """Le a fonte numa thread e guarda so o quadro mais recente (descarta os velhos).
 
-    def __init__(self, cap: cv2.VideoCapture) -> None:
+    Com `paced_fps` (HLS), o OpenCV entrega um segmento de ~5 s de uma vez e depois para: descartar
+    quadros perde quase tudo. Entao a leitora espera o consumo e pula quadros por decimacao (grab).
+    """
+
+    def __init__(self, cap: cv2.VideoCapture, paced_fps: float = 0.0) -> None:
         self.cap = cap
+        src_fps = cap.get(cv2.CAP_PROP_FPS)
+        self.stride = max(1, int(src_fps // paced_fps)) if paced_fps and src_fps > 0 else 1
+        self.paced = paced_fps > 0
         self.cond = threading.Condition()
         self.frame: np.ndarray | None = None
         self.stamp = 0.0
@@ -96,9 +118,15 @@ class LatestFrameReader:
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
 
+    def _read(self) -> tuple[bool, np.ndarray | None]:
+        for _ in range(self.stride - 1):
+            if not self.cap.grab():
+                return False, None
+        return self.cap.read()
+
     def _loop(self) -> None:
         while not self.stop:
-            ok, frame = self.cap.read()
+            ok, frame = self._read()
             with self.cond:
                 if not ok:
                     self.ended = True
@@ -108,6 +136,8 @@ class LatestFrameReader:
                     self.dropped += 1
                 self.frame, self.stamp, self.seq = frame, time.perf_counter(), self.seq + 1
                 self.cond.notify_all()
+                while self.paced and self.frame is not None and not self.stop:
+                    self.cond.wait(0.05)
 
     def get(self) -> tuple[np.ndarray, float] | None:
         """Bloqueia ate haver quadro novo. Devolve (quadro, idade em s) ou None no fim."""
@@ -117,6 +147,7 @@ class LatestFrameReader:
             if self.frame is None:
                 return None
             frame, stamp, self.frame = self.frame, self.stamp, None
+            self.cond.notify_all()
             return frame, time.perf_counter() - stamp
 
     def __iter__(self) -> Iterator[np.ndarray]:
@@ -178,25 +209,34 @@ def run(args: argparse.Namespace) -> Stats:
     else:
         target, threaded = resolve_source(args.source, args.live)
         if threaded:
-            reader = LatestFrameReader(open_capture(target))
+            reader = LatestFrameReader(open_capture(target), args.live_fps if is_hls(args.source) else 0.0)
             frames = iter(reader)
         else:
             frames = file_frames(str(target))
     stats, writer, det, fps = Stats(), None, sv.Detections.empty(), 0.0
     start = last_log = time.perf_counter()
     log_frames = 0
-    for frame in frames:
+    while True:
+        with timed(stats, "read"):
+            frame = next(frames, None)
+        if frame is None:
+            break
         t0 = time.perf_counter()
         if stats.frames % args.every == 0:
             t1 = time.perf_counter()
-            det = keep_tracked(tracker.update(detect(frame)))
+            with timed(stats, "detect"):
+                found = detect(frame)
+            with timed(stats, "track"):
+                det = keep_tracked(tracker.update(found))
             stats.detect_time += time.perf_counter() - t1
             stats.detect_calls += 1
         stats.ids.update(ids_of(det))
-        out = annotate(frame, det, fps)
+        with timed(stats, "annotate"):
+            out = annotate(frame, det, fps)
         if args.out:
-            writer = writer or open_writer(args.out, out, args.out_fps)
-            writer.write(out)
+            with timed(stats, "write"):
+                writer = writer or open_writer(args.out, out, args.out_fps)
+                writer.write(out)
         if args.show:
             cv2.imshow("live_boxes", out)
             if cv2.waitKey(1) & 0xFF == ord("q"):
@@ -219,10 +259,12 @@ def run(args: argparse.Namespace) -> Stats:
     return stats
 
 
-def report(stats: Stats) -> None:
+def report(stats: Stats, profile: bool = False) -> None:
     det_fps = stats.detect_calls / stats.detect_time if stats.detect_time else 0.0
     loop_fps = stats.frames / stats.loop_time if stats.loop_time else 0.0
     print(f"frames={stats.frames} detect_fps={det_fps:.2f} loop_fps={loop_fps:.2f} tracked_ids={len(stats.ids)}")
+    if profile:
+        print("stage_ms_per_frame " + " ".join(f"{k}={v / stats.frames * 1000:.1f}" for k, v in stats.stages.items()))
     if stats.dropped or stats.latency:
         print(f"dropped_frames={stats.dropped} last_latency_ms={stats.latency * 1000:.0f}")
 
@@ -231,6 +273,8 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--source", required=True, help="'screen', arquivo, URL (http/rtsp/HLS), 'cam:N' (OBS Virtual Camera) ou 'yt:<url>' (YouTube/Twitch via yt-dlp)")
     p.add_argument("--live", action="store_true", help="forca leitura em thread que descarta quadros velhos (automatico em cam:, yt: ao vivo, rtsp, m3u8)")
+    p.add_argument("--live-fps", type=float, default=30.0, help="alvo de quadros/s em HLS (yt:, .m3u8): decima a fonte (ex.: 60 -> 30) e nao descarta em rajadas")
+    p.add_argument("--profile", action="store_true", help="imprime o tempo medio por etapa (leitura, deteccao, tracker, anotacao, gravacao)")
     p.add_argument("--region", help="x,y,w,h (so com --source screen)")
     p.add_argument("--model", default="yolo11n.pt")
     p.add_argument("--backend", choices=["torch", "onnx-dml"], default="torch", help="onnx-dml = GPU via DirectML")
@@ -244,4 +288,5 @@ def parse_args() -> argparse.Namespace:
 
 
 if __name__ == "__main__":
-    report(run(parse_args()))
+    cli = parse_args()
+    report(run(cli), cli.profile)
