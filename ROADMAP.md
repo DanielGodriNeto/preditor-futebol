@@ -26,7 +26,8 @@ Plano vivo do preditor-futebol. Usuário e Claude atualizam conforme o trabalho 
 
 ### Fase 1 – Vídeo ao vivo de verdade
 
-- [ ] Benchmark em GPU AMD RX 7600 (sem CUDA) (#4)
+- [x] Benchmark em GPU AMD RX 7600 (sem CUDA) (#4) - 2026-12-13
+- [ ] Benchmark em 1080p (imgsz 1088) no DirectML (#30) *(descoberta)*
 - [ ] Entrada por stream / OBS câmera virtual e teste com jogo real (#5)
 - [ ] Separar times por cor (#6)
 - [ ] Filtro de replay e close-up (#7)
@@ -79,6 +80,8 @@ Plano vivo do preditor-futebol. Usuário e Claude atualizam conforme o trabalho 
 Mais recente primeiro.
 
 ### 2026-12-13
+- #4 concluída: `--backend onnx-dml` (ONNX Runtime DirectML, helper `onnx_dml.py`) roda YOLO11n na RX 7600. Detecção 84,9 FPS com `--every 2` e 87,1 com `--every 1`, contra 20,9 na CPU (torch). Loop completo 45,7 / 37,3 / 23,1 FPS. Caixas continuam nos jogadores (quadro 150 conferido). Escolha: DirectML para GPU AMD no Windows; torch segue como padrão.
+- Diferente do plano: o `ultralytics` não aceita providers no carregamento do ONNX, então escrevi um helper pequeno (letterbox + decodificação + NMS). ROCm não foi tentado. 1080p ficou para #30 (descoberta). Cuidado: o export do ultralytics pode reinstalar `onnxruntime` e quebrar o pacote DirectML; reinstalar `onnxruntime-directml==1.24.4` resolve.
 - Fase 0 concluída: captura de tela + YOLO11n + ByteTrack, ~22 FPS em CPU no vídeo de amostra (commits 38c00e0, 3863080, 9071b44).
 - GPU AMD sem CUDA: tudo rodou na CPU. Benchmark em GPU virou a primeira tarefa da Fase 1 (#4).
 - Diferente do plano: `sv.ByteTrack` não existe na supervision 0.33. Usado `trackers.ByteTrackTracker`.
