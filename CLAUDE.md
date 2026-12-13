@@ -8,3 +8,10 @@
 - Nunca commitar `samples/`, `outputs/`, vídeos, pesos (`*.pt`, `*.onnx`) nem chaves de API. Repositório público.
 - Polymarket: só leitura. Nada de ordens automáticas.
 - Rodar e instalar: veja `README.md`.
+
+## Fluxo de issues
+
+- **Criadores de issues** (time de agentes Haiku): só escrevem issues. Cada uma tem título, contexto, repositório a plugar, "pronto quando" e milestone/label da fase.
+- **Resolvedores** (Sonnet ou Haiku): pegam uma issue aberta, resolvem e fecham com os commits (`Refs #N`).
+- **Descoberta:** se o resolvedor vê feature faltando, bug ou dívida, não amplia o escopo. Abre uma issue nova (ou pede ao criador) com a label da fase e `descoberta`, e escreve "Descoberta em #N" no corpo. Adiciona a linha no checklist da fase no `ROADMAP.md` e segue. A issue nova é resolvida depois, como qualquer outra.
+- **Antes de criar:** busque duplicata com `gh issue list --search "<termos>" --state all`.
