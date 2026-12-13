@@ -9,6 +9,9 @@ Plano vivo do preditor-futebol. Usuário e Claude atualizam conforme o trabalho 
 - Fez de outro jeito que o planejado: escreva "Diferente do plano: ..." no Diário e na issue.
 - Ideia nova: abra uma issue e adicione a linha na fase certa deste arquivo.
 - Fecha a issue com os commits que a resolveram (`Refs #N` nos commits).
+- Papéis: um time de agentes Haiku (criadores de issues) só escreve issues: título, contexto, repositório a plugar, "pronto quando" e milestone/label da fase. Agentes resolvedores (Sonnet ou Haiku) pegam uma issue aberta, resolvem e fecham com os commits.
+- Achou feature faltando, bug ou dívida durante o trabalho: não amplie o escopo. Abra uma issue nova (ou peça ao criador) com a label da fase e `descoberta`, escreva "Descoberta em #N", adicione a linha no checklist da fase aqui e siga. Depois ela é resolvida normalmente.
+- Antes de criar uma issue, busque duplicata: `gh issue list --search "<termos>" --state all`.
 - Itens marcados *(experimental)* podem não funcionar. Isso é aceito.
 - Filosofia: preguiçoso de propósito. Reusar repositórios existentes e escrever só a cola.
 
