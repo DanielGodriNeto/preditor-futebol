@@ -9,3 +9,4 @@ trackers==2.7.1
 onnxruntime-directml==1.24.4
 onnx==1.23.2
 onnxslim==0.1.99
+yt-dlp==2026.12.12
