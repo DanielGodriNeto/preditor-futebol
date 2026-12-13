@@ -27,6 +27,7 @@ Plano vivo do preditor-futebol. Usuário e Claude atualizam conforme o trabalho 
 ### Fase 1 – Vídeo ao vivo de verdade
 
 - [x] Benchmark em GPU AMD RX 7600 (sem CUDA) (#4) - 2026-12-13
+- [x] NMS IoU igual entre torch e ONNX (#32) - 2026-12-13 *(descoberta)*
 - [ ] Benchmark em 1080p (imgsz 1088) no DirectML (#30) *(descoberta)*
 - [ ] Entrada por stream / OBS câmera virtual e teste com jogo real (#5) *(código e docs prontos; falta o teste de 10 min com jogo real no OBS, depende do usuário)*
 - [ ] Loop lento (~6 FPS) em stream HLS ao vivo 720p (#31) *(descoberta)*
@@ -81,6 +82,7 @@ Plano vivo do preditor-futebol. Usuário e Claude atualizam conforme o trabalho 
 Mais recente primeiro.
 
 ### 2026-12-13
+- #32 (descoberta em #4): IoU do NMS era 0,7 no ONNX e 0,5 no torch (padrão do ultralytics). Agora as duas pistas usam `IOU = 0.5` de `onnx_dml.py`. Gate headless, 300 quadros, `--every 2`: torch 18,8 FPS detecção, 32,2 loop, 49 IDs; onnx-dml 76,8 FPS detecção, 93,0 loop, 46 IDs (antes 57). Diferente do plano: o torch não mudou de IDs, porque já usava 0,5. Os FPS desta rodada ficaram acima dos da #4, por carga da máquina; a comparação de FPS não é confiável.
 - #5 parcial (issue segue aberta): `live_boxes.py` agora aceita `cam:N` (CAP_DSHOW), `yt:<url>` (yt-dlp 2026.12.12) e lê fontes ao vivo numa thread que guarda só o quadro mais recente; imprime fps, latência e descartes a cada 5 s. README ganhou "Como usar ao vivo". Testes sem janela, onnx-dml: clipe CC-BY do YouTube via `yt:` 200 quadros, loop 154 FPS; `cam:0` (câmera virtual "Camo", imagem preta, 1280x720) 150 quadros, 30 FPS (limite da câmera); `yt:` de transmissão ao vivo (simulação de jogo) 6-7 FPS reais, 2900 quadros descartados. OBS não foi instalado: o teste de 10 min com jogo real fica para o usuário.
 - Diferente do plano: yt-dlp em vez de streamlink (cobre YouTube e Twitch, API em Python). Descoberta: loop lento em stream ao vivo (#31). A latência impressa mede só a fila interna, não o atraso da transmissão/OBS.
 - #4 concluída: `--backend onnx-dml` (ONNX Runtime DirectML, helper `onnx_dml.py`) roda YOLO11n na RX 7600. Detecção 84,9 FPS com `--every 2` e 87,1 com `--every 1`, contra 20,9 na CPU (torch). Loop completo 45,7 / 37,3 / 23,1 FPS. Caixas continuam nos jogadores (quadro 150 conferido). Escolha: DirectML para GPU AMD no Windows; torch segue como padrão.
