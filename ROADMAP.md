@@ -31,6 +31,7 @@ Plano vivo do preditor-futebol. Usuário e Claude atualizam conforme o trabalho 
 - [ ] Benchmark em 1080p (imgsz 1088) no DirectML (#30) *(descoberta)*
 - [ ] Entrada por stream / OBS câmera virtual e teste com jogo real (#5) *(código e docs prontos; falta o teste de 10 min com jogo real no OBS, depende do usuário)*
 - [x] Loop lento (~6 FPS) em stream HLS ao vivo 720p (#31) - 2026-12-13 *(descoberta)*
+- [ ] Teto de atraso no modo HLS paced (#33) *(descoberta)*
 - [ ] Separar times por cor (#6)
 - [ ] Filtro de replay e close-up (#7)
 - [ ] Homografia campo → vista tática (#8)
