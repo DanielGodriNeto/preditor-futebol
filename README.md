@@ -35,7 +35,7 @@ python live_boxes.py --source samples/video.mp4 --out outputs/teste.mp4 --max-fr
 python live_boxes.py --source screen --region 0,0,1280,720 --show
 ```
 
-Opções: `--backend torch|onnx-dml` (padrão `torch`; `onnx-dml` usa a GPU AMD via DirectML, exporta `yolo11n.onnx` na primeira execução), `--model yolo11n.pt`, `--imgsz 640`, `--every 2`, `--show`, `--out`, `--max-frames`, `--live`.
+Opções: `--backend torch|onnx-dml` (padrão `torch`; `onnx-dml` usa a GPU AMD via DirectML, exporta `yolo11n.onnx` na primeira execução), `--model yolo11n.pt`, `--imgsz 640`, `--every 2`, `--show`, `--out`, `--max-frames`, `--live`, `--live-fps`, `--profile`.
 Vídeo de exemplo: `gdown` dos vídeos do repositório roboflow/sports (`examples/soccer/setup.sh`). Pesos `.pt` baixam sozinhos. `samples/`, `outputs/`, `*.mp4`, `*.pt` e `*.onnx` não vão para o Git.
 
 ## Como usar ao vivo
@@ -49,6 +49,8 @@ Vídeo de exemplo: `gdown` dos vídeos do repositório roboflow/sports (`example
    `N` é o índice da câmera no Windows (`cam:0`, `cam:1`...). Se a imagem vier preta ou o índice errado, tente outro número.
 2. **URL de stream:** `--source http://.../stream.m3u8` ou `rtsp://...` (HLS/RTSP/RTMP) entram direto pelo OpenCV. Para páginas do YouTube/Twitch use `--source "yt:https://www.youtube.com/watch?v=ID"`: o `yt-dlp` resolve a URL direta do stream (até 720p) e o OpenCV lê.
 3. **Modo ao vivo:** em `cam:`, `yt:` ao vivo, `rtsp://` e `.m3u8` uma thread lê a fonte e guarda só o quadro mais recente, então o atraso não cresce quando a detecção é mais lenta que o vídeo. A cada 5 s o programa imprime `fps`, `latency_ms` (idade do quadro quando é processado, não inclui o atraso da transmissão/OBS) e `dropped` (quadros descartados). `--live` força esse modo em outra URL.
+   Em HLS (`yt:`, `.m3u8`) o OpenCV entrega segmentos de ~5 s em rajada e depois para, então descartar quadros perderia quase tudo (3 FPS medidos em 720p60). Nesse caso a leitora espera o consumo e decima a fonte até `--live-fps` (padrão 30; 60 -> 30), sem descartar. Se o loop for mais lento que isso, a transmissão atrasa em vez de pular quadros.
+4. **Perfil:** `--profile` imprime o tempo médio por etapa (leitura, detecção, tracker, anotação, gravação) em ms por quadro.
 
 Avisos: streams com DRM (Netflix, Globoplay, etc.) aparecem **pretos** na captura. Capturar transmissão paga pode violar os termos de uso do serviço; use só com conteúdo que você pode usar.
 
