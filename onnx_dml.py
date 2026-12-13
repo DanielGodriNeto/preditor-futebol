@@ -8,7 +8,7 @@ import supervision as sv
 from ultralytics import YOLO
 
 PROVIDERS = ["DmlExecutionProvider", "CPUExecutionProvider"]
-IOU = 0.7
+IOU = 0.5
 
 
 def export_onnx(weights: str, imgsz: int) -> str:

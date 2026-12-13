@@ -12,7 +12,7 @@ import supervision as sv
 from trackers import ByteTrackTracker
 from ultralytics import YOLO
 
-from onnx_dml import OnnxDmlDetector, export_onnx
+from onnx_dml import IOU, OnnxDmlDetector, export_onnx
 
 CLASSES = [0, 32]  # person, sports ball
 
@@ -142,7 +142,7 @@ def make_detector(args: argparse.Namespace) -> Callable[[np.ndarray], sv.Detecti
     model = YOLO(args.model)
 
     def torch_detect(frame: np.ndarray) -> sv.Detections:
-        result = model.predict(frame, imgsz=args.imgsz, classes=CLASSES, conf=CONF, verbose=False)[0]
+        result = model.predict(frame, imgsz=args.imgsz, classes=CLASSES, conf=CONF, iou=IOU, verbose=False)[0]
         return sv.Detections.from_ultralytics(result)
 
     return torch_detect
