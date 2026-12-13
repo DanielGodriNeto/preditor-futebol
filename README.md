@@ -2,6 +2,7 @@
 
 Prova de conceito: transmissão de futebol ao vivo -> caixas nos jogadores + IDs de rastreamento.
 Plano completo: https://claude.ai/artifact/JbGiHUkzUN8pJgWxkg9JJj
+Roadmap vivo (fases, issues e diário): [ROADMAP.md](ROADMAP.md)
 
 ## Estado
 
