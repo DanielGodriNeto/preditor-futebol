@@ -7,7 +7,7 @@ Roadmap vivo (fases, issues e diário): [ROADMAP.md](ROADMAP.md)
 ## Estado
 
 - Funciona: YOLO11n (pessoa + bola) + ByteTrack (pacote `trackers`) + anotação `supervision`.
-- Fontes: `screen` (captura de tela com `mss`, serve para OBS/navegador/TV), arquivo ou URL (`cv2.VideoCapture`).
+- Fontes: `screen` (captura de tela com `mss`, serve para OBS/navegador/TV), arquivo, URL (`cv2.VideoCapture`), `cam:N` (câmera virtual) e `yt:<url>` (YouTube/Twitch via yt-dlp).
 - Máquina de teste: AMD Radeon RX 7600, sem NVIDIA. Torch CPU: `torch 2.15.0+cpu`, `torch.cuda.is_available() = False`.
 - Medido em CPU (vídeo de amostra de 300 quadros, `--every 2`, imgsz 640): detecção ~21,6 FPS, loop completo ~23,6 FPS, 49 IDs distintos (inclui reservas, árbitro e staff).
 - Captura de tela (100 quadros, desktop sem jogo): detecção ~14,8 FPS, loop ~9,8 FPS, 0 IDs (esperado, sem pessoas na tela).
@@ -34,8 +34,22 @@ python live_boxes.py --source samples/video.mp4 --out outputs/teste.mp4 --max-fr
 python live_boxes.py --source screen --region 0,0,1280,720 --show
 ```
 
-Opções: `--backend torch|onnx-dml` (padrão `torch`; `onnx-dml` usa a GPU AMD via DirectML, exporta `yolo11n.onnx` na primeira execução), `--model yolo11n.pt`, `--imgsz 640`, `--every 2`, `--show`, `--out`, `--max-frames`.
+Opções: `--backend torch|onnx-dml` (padrão `torch`; `onnx-dml` usa a GPU AMD via DirectML, exporta `yolo11n.onnx` na primeira execução), `--model yolo11n.pt`, `--imgsz 640`, `--every 2`, `--show`, `--out`, `--max-frames`, `--live`.
 Vídeo de exemplo: `gdown` dos vídeos do repositório roboflow/sports (`examples/soccer/setup.sh`). Pesos `.pt` baixam sozinhos. `samples/`, `outputs/`, `*.mp4`, `*.pt` e `*.onnx` não vão para o Git.
+
+## Como usar ao vivo
+
+1. **OBS (câmera virtual):** instale o OBS Studio, monte a cena (janela do navegador/TV com o jogo) e clique em **Ferramentas -> Iniciar câmera virtual**. Depois rode:
+
+   ```powershell
+   python live_boxes.py --source cam:0 --backend onnx-dml --show
+   ```
+
+   `N` é o índice da câmera no Windows (`cam:0`, `cam:1`...). Se a imagem vier preta ou o índice errado, tente outro número.
+2. **URL de stream:** `--source http://.../stream.m3u8` ou `rtsp://...` (HLS/RTSP/RTMP) entram direto pelo OpenCV. Para páginas do YouTube/Twitch use `--source "yt:https://www.youtube.com/watch?v=ID"`: o `yt-dlp` resolve a URL direta do stream (até 720p) e o OpenCV lê.
+3. **Modo ao vivo:** em `cam:`, `yt:` ao vivo, `rtsp://` e `.m3u8` uma thread lê a fonte e guarda só o quadro mais recente, então o atraso não cresce quando a detecção é mais lenta que o vídeo. A cada 5 s o programa imprime `fps`, `latency_ms` (idade do quadro quando é processado, não inclui o atraso da transmissão/OBS) e `dropped` (quadros descartados). `--live` força esse modo em outra URL.
+
+Avisos: streams com DRM (Netflix, Globoplay, etc.) aparecem **pretos** na captura. Capturar transmissão paga pode violar os termos de uso do serviço; use só com conteúdo que você pode usar.
 
 ## Próximos passos
 
